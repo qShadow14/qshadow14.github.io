@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Shadow wishes</title>
+<link rel="manifest" href="wishes-app.webmanifest">
+<link rel="apple-touch-icon" href="wish-icon.png">
+<meta name="theme-color" content="#050505">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+  body { margin:0 auto; max-width:640px; padding:24px 16px; background:#050505; color:#fff; font:15px system-ui,sans-serif; }
+  input, button { font:inherit; padding:10px 14px; border-radius:10px; border:1px solid #333; background:#111; color:#fff; }
+  button { cursor:pointer; }
+  #search { width:100%; box-sizing:border-box; margin-bottom:8px; }
+  article { border:1px solid #222; border-radius:14px; padding:14px 16px; margin-top:10px; overflow-wrap:anywhere; }
+  b { color:#ffb938; }
+  small { color:#777; margin-left:8px; }
+  article p { margin:8px 0 10px; font-size:17px; }
+  article button { font-size:12px; padding:6px 12px; }
+</style>
+</head>
+<body>
+<h1>Shadow wishes</h1>
+<input id="search" placeholder="Search name or wish">
+<p id="status">Loading…</p>
+<div id="list"></div>
+<script>
+  const URL_BASE = "https://fycjgvncdntgxznaisot.supabase.co/rest/v1/";
+  const headers = { apikey: "sb_publishable_FFhZXmc-6YSxYRqgLOod5Q_53BTw6gA", "Content-Type": "application/json" };
+  const list = document.getElementById("list");
+  const status = document.getElementById("status");
+  const search = document.getElementById("search");
+  let wishes = [];
+
+  function add(parent, tag, text) {
+    const node = parent.appendChild(document.createElement(tag));
+    node.textContent = text;
+    return node;
+  }
+
+  function show() {
+    const term = search.value.toLowerCase();
+    const found = wishes.filter(w => (w.name + " " + w.wish).toLowerCase().includes(term));
+    list.textContent = "";
+    status.textContent = found.length + (found.length === 1 ? " wish" : " wishes");
+    for (const w of found) {
+      const card = list.appendChild(document.createElement("article"));
+      add(card, "b", w.name);
+      add(card, "small", new Date(w.created_at).toLocaleString());
+      add(card, "p", w.wish);
+      add(card, "button", "Delete").onclick = () => remove(w);
+    }
+  }
+
+  async function load() {
+    try {
+      const all = [];
+      for (let from = 0; ; from += 1000) {
+        const res = await fetch(URL_BASE + "wishes?select=id,name,wish,created_at&order=id.desc&limit=1000&offset=" + from, { headers });
+        if (!res.ok) throw new Error(res.status);
+        const rows = await res.json();
+        all.push(...rows);
+        if (rows.length < 1000) break;
+      }
+      wishes = all;
+      show();
+    } catch (err) {
+      status.textContent = "Could not load wishes (" + err.message + ").";
+    }
+  }
+
+  async function remove(w) {
+    const pass = prompt("Delete the wish from " + w.name + "? Type your admin password:");
+    if (!pass) return;
+    const res = await fetch(URL_BASE + "rpc/delete_wish", {
+      method: "POST", headers, body: JSON.stringify({ wish_id: w.id, pass }) });
+    if (res.ok && await res.json()) await load();
+    else alert("Not deleted. Check your password, and that you ran delete.sql.");
+  }
+
+  search.oninput = show;
+  load();
+  setInterval(load, 30000);
+</script>
+</body>
+</html>
